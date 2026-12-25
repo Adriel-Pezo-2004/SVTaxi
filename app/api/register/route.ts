@@ -26,6 +26,8 @@ export async function POST(req: Request) {
       email,
       password: hashedPassword,
     },
+    // Nunca devolver el hash de la contraseña
+    select: { id: true, email: true, createdAt: true, updatedAt: true },
   });
 
   return NextResponse.json({ message: 'User registered successfully', user }, { status: 201 });

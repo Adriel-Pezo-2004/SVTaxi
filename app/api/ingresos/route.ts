@@ -1,22 +1,19 @@
 import { NextResponse } from 'next/server';
 import { PrismaClient } from '@prisma/client';
+import { getSessionUserId } from '@/lib/auth';
 
 const prisma = new PrismaClient();
 
 export async function POST(request: Request) {
   try {
-    const { fecha, IngresoTotal, gastoGaso, gastoComision } = await request.json();
-
-    // Obtener userId de la cookie
-    const cookie = request.headers.get('cookie');
-    const userId = cookie
-      ?.split('; ')
-      .find(row => row.startsWith('userId='))
-      ?.split('=')[1];
+    // Obtener userId de la sesión verificada
+    const userId = await getSessionUserId();
 
     if (!userId) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
+
+    const { fecha, IngresoTotal, gastoGaso, gastoComision } = await request.json();
 
     let IngresoNeto = Number(IngresoTotal) - Number(gastoGaso) - Number(gastoComision);
     IngresoNeto = Math.round(IngresoNeto * 100) / 100;

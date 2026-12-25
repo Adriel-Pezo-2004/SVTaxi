@@ -1,38 +1,41 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Card, CardHeader, CardTitle, CardContent, CardDescription, CardFooter } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import {
-  GaugeIcon as TaximetroIcon,
-  ArrowLeftIcon,
-  CheckCircleIcon,
-  Loader2Icon,
-  RouteIcon,
-  CalendarIcon
-} from "lucide-react"
-import Link from "next/link"
+import { CalendarDays, Check, CircleAlert } from "lucide-react"
+
+import { todayInputValue } from "@/lib/format"
+import { useFieldErrors } from "@/lib/use-field-errors"
+import { AppShell } from "@/components/app-shell"
+import { Action } from "@/components/kit/action"
+import { Field } from "@/components/kit/field"
+import { Notice } from "@/components/kit/notice"
+import { PageSign } from "@/components/kit/road-sign"
+import { Panel } from "@/components/kit/states"
 
 const RegistrarTaximetroPage = () => {
-  const [fecha, setFecha] = useState(() => new Date().toISOString().slice(0, 10))
+  const [fecha, setFecha] = useState("")
   const [kmrecord, setKmrecord] = useState<string>("")
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
   const [loading, setLoading] = useState(false)
+  const { errors, validate, fail, clear } = useFieldErrors()
   const router = useRouter()
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  // La página se genera en el servidor: "hoy" se resuelve en el dispositivo.
+  useEffect(() => {
+    setFecha(todayInputValue())
+  }, [])
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setError("")
     setSuccess("")
-    
+    if (!validate(e.currentTarget)) return
+
     const kmValue = parseFloat(kmrecord)
     if (isNaN(kmValue) || kmValue <= 0) {
-      setError("Por favor ingresa un valor numérico válido mayor a 0")
+      fail("kmrecord", "Escribe un número mayor a 0.")
       return
     }
 
@@ -52,15 +55,15 @@ const RegistrarTaximetroPage = () => {
       const data = await response.json()
 
       if (response.ok) {
-        setSuccess("Registro de kilómetros guardado correctamente.")
+        setSuccess("Kilómetros guardados. Te llevamos a tu panel…")
         setKmrecord("")
-        setFecha(new Date().toISOString().slice(0, 10))
+        setFecha(todayInputValue())
         setTimeout(() => router.push("/home"), 1500)
       } else {
-        setError(data.error || "Error al registrar. Intenta de nuevo.")
+        setError(data.error || "No pudimos guardar los kilómetros. Intenta de nuevo.")
       }
-    } catch (err) {
-      setError("Error de red. Intenta de nuevo.")
+    } catch {
+      setError("No hay conexión. Tus datos siguen aquí: intenta de nuevo.")
     } finally {
       setLoading(false)
     }
@@ -74,100 +77,70 @@ const RegistrarTaximetroPage = () => {
   }
 
   return (
-    <div className="container py-10 max-w-md mx-auto px-4 sm:px-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-        <div className="flex items-center gap-2">
-          <TaximetroIcon className="h-8 w-8 text-primary" />
-          <h1 className="text-2xl font-bold">TaxiTracker</h1>
-        </div>
-        <Link href="/home" className="w-full sm:w-auto">
-          <Button variant="outline" size="sm" className="gap-1 w-full sm:w-auto">
-            <ArrowLeftIcon className="h-4 w-4" />
-            Volver
-          </Button>
-        </Link>
-      </div>
+    <AppShell
+      title="Registrar kilómetros"
+      sign={<PageSign title="Registrar kilómetros" lead="Anota lo que recorriste en tu jornada." />}
+    >
+      <Panel className="mx-auto max-w-2xl">
+        <form onSubmit={handleSubmit} onInput={clear} noValidate className="space-y-6">
+          <Field
+            label="Fecha"
+            name="fecha"
+            icon={CalendarDays}
+            type="date"
+            value={fecha}
+            onChange={(e) => setFecha(e.target.value)}
+            error={errors.fecha}
+            required
+          />
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <RouteIcon className="h-5 w-5 text-primary" />
-            Registrar Kilometraje
-          </CardTitle>
-          <CardDescription>Ingresa los kilómetros recorridos en tu jornada</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {error && (
-              <Alert variant="destructive" className="mb-4">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
-            {success && (
-              <Alert className="mb-4 border-primary bg-primary/10">
-                <CheckCircleIcon className="h-4 w-4 text-primary" />
-                <AlertDescription>{success}</AlertDescription>
-              </Alert>
-            )}
-
-            <div className="space-y-2">
-              <Label htmlFor="fecha" className="flex items-center gap-2">
-                <CalendarIcon className="h-4 w-4 text-muted-foreground" />
-                Fecha
-              </Label>
-              <Input
-                id="fecha"
-                type="date"
-                value={fecha}
-                onChange={(e) => setFecha(e.target.value)}
-                required
-                className="focus-visible:ring-primary"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="kmrecord" className="flex items-center gap-2">
-                <TaximetroIcon className="h-4 w-4 text-muted-foreground" />
-                Kilómetros Recorridos
-              </Label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">km</span>
-                <Input
+          {/* El dato de esta página es uno solo, así que el campo es la pantalla. */}
+          <div>
+            <div className="on-dark rounded-panel border-2 border-meter-edge bg-meter px-5 py-4 has-[input:focus-visible]:outline has-[input:focus-visible]:outline-[3px] has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ink sm:px-6 sm:py-5">
+              <label htmlFor="kmrecord" className="block font-bold text-meter-ink">
+                Kilómetros recorridos
+              </label>
+              <div className="mt-2 flex items-baseline gap-3 font-mono text-lamp">
+                <input
                   id="kmrecord"
+                  name="kmrecord"
                   type="text"
                   inputMode="decimal"
+                  autoComplete="off"
                   value={kmrecord}
                   onChange={handleKmChange}
                   required
-                  className="pl-10 focus-visible:ring-primary"
+                  aria-invalid={errors.kmrecord ? true : undefined}
+                  aria-describedby={errors.kmrecord ? "kmrecord-error" : undefined}
                   placeholder="0.0"
+                  className="w-full min-w-0 flex-1 bg-transparent text-right text-6xl font-medium tracking-[-0.03em] text-lamp caret-lamp outline-none placeholder:text-meter-soft sm:text-7xl"
                 />
+                <span aria-hidden className="text-3xl">
+                  km
+                </span>
               </div>
             </div>
-          </form>
-        </CardContent>
-        <CardFooter className="flex flex-col gap-4">
-          <Button 
-            onClick={handleSubmit} 
-            className="w-full gap-2" 
-            disabled={loading || !kmrecord}
-            size="lg"
-          >
-            {loading ? (
-              <>
-                <Loader2Icon className="h-4 w-4 animate-spin" />
-                Guardando...
-              </>
-            ) : (
-              <>
-                <CheckCircleIcon className="h-4 w-4" />
-                Registrar Kilometraje
-              </>
+            {errors.kmrecord && (
+              <p
+                id="kmrecord-error"
+                className="mt-2 flex items-start gap-1.5 text-[0.9375rem] font-semibold text-alert"
+              >
+                <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+                {errors.kmrecord}
+              </p>
             )}
-          </Button>
-        </CardFooter>
-      </Card>
-    </div>
+          </div>
+
+          {error && <Notice tone="error">{error}</Notice>}
+          {success && <Notice tone="success">{success}</Notice>}
+
+          <Action type="submit" busy={loading} className="w-full">
+            <Check aria-hidden className="size-5" />
+            Guardar kilómetros
+          </Action>
+        </form>
+      </Panel>
+    </AppShell>
   )
 }
 

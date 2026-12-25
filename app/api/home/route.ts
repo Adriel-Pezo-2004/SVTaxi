@@ -1,16 +1,13 @@
 import { NextResponse } from 'next/server';
 import { PrismaClient } from '@prisma/client';
+import { getSessionUserId } from '@/lib/auth';
 
 const prisma = new PrismaClient();
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
-    // Obtener userId de la cookie
-    const cookie = request.headers.get('cookie');
-    const userId = cookie
-      ?.split('; ')
-      .find(row => row.startsWith('userId='))
-      ?.split('=')[1];
+    // Obtener userId de la sesión verificada
+    const userId = await getSessionUserId();
 
     if (!userId) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });

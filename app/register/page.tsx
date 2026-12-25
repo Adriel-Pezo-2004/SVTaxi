@@ -1,12 +1,19 @@
 "use client"
 
 import { useState } from 'react';
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import Link from 'next/link';
+
+import { useFieldErrors } from "@/lib/use-field-errors";
+import { AuthScreen, PasswordField } from "@/components/auth-screen";
+import { Action } from "@/components/kit/action";
+import { Field } from "@/components/kit/field";
+import { Notice } from "@/components/kit/notice";
+
+// La API responde en inglés; aquí se muestra en el idioma de la interfaz.
+const API_ERRORS: Record<string, string> = {
+  'User already exists': 'Ya existe una cuenta con ese correo. Inicia sesión o usa otro.',
+  'Email and password are required': 'Escribe tu correo y una contraseña.',
+};
 
 const RegisterPage = () => {
   const [email, setEmail] = useState('');
@@ -14,11 +21,13 @@ const RegisterPage = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
+  const { errors, validate, clear } = useFieldErrors();
 
-  const handleSubmit = async (e: { preventDefault: () => void; }) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
     setSuccess('');
+    if (!validate(e.currentTarget)) return;
     setLoading(true);
 
     try {
@@ -33,83 +42,62 @@ const RegisterPage = () => {
       const data = await response.json();
 
       if (response.ok) {
-        setSuccess('¡Registro exitoso! Ahora puedes iniciar sesión.');
+        setSuccess('Tu cuenta está lista.');
       } else {
-        setError(data.error || 'Registro fallido. Intenta de nuevo.');
+        setError(API_ERRORS[data.error] || data.error || 'No pudimos crear tu cuenta. Intenta de nuevo.');
       }
     } catch (err) {
-      setError('Error de red. Intenta de nuevo.');
+      setError('No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.');
+      console.error('Client-side register fetch error:', err);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-      <Card className="w-full max-w-md">
-        <CardHeader className="space-y-1">
-          <CardTitle className="text-2xl text-center">Crear cuenta</CardTitle>
-          <CardDescription className="text-center">
-            Ingresa tu correo y contraseña para registrarte
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {error && (
-              <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
-            {success && (
-              <Alert variant="default">
-                <AlertDescription>{success}</AlertDescription>
-              </Alert>
-            )}
+    <AuthScreen title="Crea tu cuenta" lead="Solo necesitas un correo y una contraseña.">
+      <form onSubmit={handleSubmit} onInput={clear} noValidate className="space-y-5">
+        {error && <Notice tone="error">{error}</Notice>}
+        {success && (
+          <Notice tone="success">
+            {success}{' '}
+            <Link href="/login" className="underline underline-offset-4">
+              Inicia sesión
+            </Link>{' '}
+            para empezar.
+          </Notice>
+        )}
 
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="email@ejemplo.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
+        <Field
+          label="Correo"
+          name="email"
+          type="email"
+          autoComplete="email"
+          placeholder="nombre@correo.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          error={errors.email}
+          required
+        />
+        <PasswordField
+          value={password}
+          onChange={setPassword}
+          error={errors.password}
+          autoComplete="new-password"
+        />
 
-            <div className="space-y-2">
-              <Label htmlFor="password">Contraseña</Label>
-              <Input
-                id="password"
-                type="password"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
+        <Action type="submit" busy={loading} busyLabel="Creando tu cuenta…" className="w-full">
+          Crear cuenta
+        </Action>
+      </form>
 
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? (
-                <>
-                  <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                  </svg>
-                  Registrando...
-                </>
-              ) : 'Registrarse'}
-            </Button>
-            <Link href="/login" className="block">
-              <Button variant="outline" className="w-full mt-2">
-                ¿Ya tienes una cuenta? Inicia sesión
-              </Button>
-            </Link>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+      <p className="mt-6 border-t border-line pt-5">
+        ¿Ya tienes una cuenta?{' '}
+        <Link href="/login" className="font-bold text-earn underline underline-offset-4">
+          Inicia sesión
+        </Link>
+      </p>
+    </AuthScreen>
   );
 };
 

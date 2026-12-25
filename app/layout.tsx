@@ -1,24 +1,45 @@
-"use client"
+import type { Metadata, Viewport } from "next"
+import { Overpass, Overpass_Mono } from "next/font/google"
 
-import React from "react";
-import { ThemeProvider } from "@/components/theme-provider";
-import { SessionProvider } from "next-auth/react";
-import "./globals.css";
+import { BRAND } from "@/lib/brand"
+import { Providers } from "@/components/providers"
+import "./globals.css"
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+const overpass = Overpass({
+  subsets: ["latin"],
+  variable: "--font-overpass",
+  display: "swap",
+})
+
+const overpassMono = Overpass_Mono({
+  subsets: ["latin"],
+  variable: "--font-overpass-mono",
+  display: "swap",
+})
+
+// El título lo pone cada pantalla con <title>, porque son componentes de cliente.
+export const metadata: Metadata = {
+  applicationName: BRAND.name,
+  description: BRAND.description,
+}
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#13201B",
+}
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" suppressHydrationWarning>
+    <html
+      lang="es"
+      suppressHydrationWarning
+      className={`${overpass.variable} ${overpassMono.variable}`}
+    >
       <body>
-        <SessionProvider>
-          <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-            {children}
-          </ThemeProvider>
-        </SessionProvider>
+        <Providers>{children}</Providers>
       </body>
     </html>
-  );
+  )
 }

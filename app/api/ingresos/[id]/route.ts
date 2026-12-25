@@ -1,30 +1,31 @@
 import { NextResponse } from 'next/server'
 import { PrismaClient } from '@prisma/client'
+import { getSessionUserId } from '@/lib/auth'
+import { isRecordNotFound } from '@/lib/prisma'
 
 const prisma = new PrismaClient()
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    // Fix 1: Await params before accessing properties (Next.js 15 requirement)
-    const { id } = await params
-
-    // Extract userId from cookie for authorization
-    const cookie = request.headers.get('cookie')
-    const userId = cookie
-      ?.split('; ')
-      .find(row => row.startsWith('userId='))
-      ?.split('=')[1]
+    // Identity comes only from the verified session
+    const userId = await getSessionUserId()
 
     if (!userId) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
     }
+
+    // Fix 1: Await params before accessing properties (Next.js 15 requirement)
+    const { id } = await params
 
     const ingreso = await prisma.savings.findUnique({
       where: { id, userId }
     })
 
     if (!ingreso) {
-      return NextResponse.json({ error: 'Ingreso no encontrado' }, { status: 404 })
+      // Same response whether it does not exist or belongs to another user
+      return NextResponse.json({ 
+        error: 'Ingreso no encontrado o no tienes permisos para verlo' 
+      }, { status: 403 })
     }
 
     return NextResponse.json(ingreso)
@@ -41,21 +42,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { IngresoTotal, gastoGaso, gastoComision, fecha } = await request.json()
-    
-    // Fix 1: Await params before accessing properties
-    const { id } = await params
-
-    // Extract userId for authorization
-    const cookie = request.headers.get('cookie')
-    const userId = cookie
-      ?.split('; ')
-      .find(row => row.startsWith('userId='))
-      ?.split('=')[1]
+    // Identity comes only from the verified session
+    const userId = await getSessionUserId()
 
     if (!userId) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
     }
+
+    const { IngresoTotal, gastoGaso, gastoComision, fecha } = await request.json()
+    
+    // Fix 1: Await params before accessing properties
+    const { id } = await params
 
     // Calculate net income
     const IngresoNeto = Number(IngresoTotal) - Number(gastoGaso) - Number(gastoComision)
@@ -99,10 +96,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     
     // Handle specific error types with user-friendly messages
     if (error instanceof Error) {
-      if (error.message.includes('Record to update not found')) {
+      if (isRecordNotFound(error)) {
         return NextResponse.json({ 
           error: 'Ingreso no encontrado o no tienes permisos para editarlo' 
-        }, { status: 404 })
+        }, { status: 403 })
       }
       
       if (error.message.includes('Invalid value for argument')) {
@@ -118,19 +115,15 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    // Fix 1: Await params before accessing properties
-    const { id } = await params
-
-    // Extract userId for authorization
-    const cookie = request.headers.get('cookie')
-    const userId = cookie
-      ?.split('; ')
-      .find(row => row.startsWith('userId='))
-      ?.split('=')[1]
+    // Identity comes only from the verified session
+    const userId = await getSessionUserId()
 
     if (!userId) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
     }
+
+    // Fix 1: Await params before accessing properties
+    const { id } = await params
 
     await prisma.savings.delete({
       where: { 
@@ -149,10 +142,10 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     })
     
     // Handle specific Prisma errors
-    if (error instanceof Error && error.message.includes('Record to delete does not exist')) {
+    if (isRecordNotFound(error)) {
       return NextResponse.json({ 
         error: 'Ingreso no encontrado o no tienes permisos para eliminarlo' 
-      }, { status: 404 })
+      }, { status: 403 })
     }
     
     return NextResponse.json({ error: 'Error al eliminar ingreso.' }, { status: 500 })

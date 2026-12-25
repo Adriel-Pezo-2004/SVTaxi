@@ -15,6 +15,35 @@ model User {
   updatedAt     DateTime  @updatedAt
   savings      Savings[]
   taximetro    Taximetro[]
+  combustible  Combustible[]
+  meta         Meta?
+}
+
+// Datos de la calculadora que cambian poco: uno por usuario. null = sin llenar
+model Meta {
+  id                  String    @id @default(auto()) @map("_id") @db.ObjectId
+  metaMensual         Float?
+  diasTrabajo         Float?
+  comision            Float?    // Porcentaje de la app
+  kmDia               Float?
+  porcentajeRecogida  Float?    // El resto de los km es viaje con cliente
+  usuario             User      @relation(fields: [userId], references: [id])
+  userId              String    @unique @db.ObjectId
+}
+
+// Valores del día para calcular cuánto cobrar: un registro por usuario y fecha
+model Combustible {
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  fecha          DateTime
+  precio         Float
+  unidadPrecio   String    // "litro" o "galon"
+  consumo        Float     // Cada 100 km
+  unidadConsumo  String    // "litros" o "galones"
+  ganancia       Float?    // Porcentaje sobre el gasto de gasolina
+  usuario        User      @relation(fields: [userId], references: [id])
+  userId         String    @db.ObjectId
+
+  @@unique([userId, fecha])
 }
 
 model Savings {

@@ -1,15 +1,12 @@
 import { NextResponse } from 'next/server';
 import { PrismaClient } from '@prisma/client';
+import { getSessionUserId } from '@/lib/auth';
 
 const prisma = new PrismaClient();
 
-export async function GET(request: Request) {
+export async function GET() {
   try {
-    const cookie = request.headers.get('cookie');
-    const userId = cookie
-      ?.split('; ')
-      .find(row => row.startsWith('userId='))
-      ?.split('=')[1];
+    const userId = await getSessionUserId();
 
     if (!userId) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
@@ -39,17 +36,13 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { kmrecord, fecha } = await request.json();
-
-    const cookie = request.headers.get('cookie');
-    const userId = cookie
-      ?.split('; ')
-      .find(row => row.startsWith('userId='))
-      ?.split('=')[1];
+    const userId = await getSessionUserId();
 
     if (!userId) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
+
+    const { kmrecord, fecha } = await request.json();
 
     // Convierte la fecha recibida (YYYY-MM-DD) a Date
     const fechaDate = fecha ? new Date(fecha) : new Date();

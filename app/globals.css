@@ -2,75 +2,148 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  :root {
-    --background: 120 25% 98%;
-    --foreground: 120 10% 10%;
+/*
+ * Señalética SVTaxi. Canales RGB para poder usar opacidad desde Tailwind.
+ * sign/lamp/beam/meter son objetos físicos (letrero, farol, viga, taxímetro) y
+ * casi no cambian entre temas; ground/panel/ink sí.
+ *
+ * Van fuera de @layer a propósito: Tailwind descarta de sus capas las clases que
+ * no aparecen en los componentes, y .dark la pone next-themes al ejecutar.
+ */
+:root {
+  --ground: 229 234 231;
+  --panel: 255 255 255;
+  --sunken: 241 244 242;
+  --line: 205 213 209;
+  --edge: 100 116 109;
+  --ink: 19 32 27;
+  --ink-soft: 72 87 80;
+  --focus: 19 32 27;
 
-    --card: 120 25% 98%;
-    --card-foreground: 120 10% 10%;
+  --beam: 19 32 27;
+  --beam-ink: 255 255 255;
+  --beam-soft: 190 204 197;
 
-    --popover: 120 25% 98%;
-    --popover-foreground: 120 10% 10%;
+  --sign: 0 92 69;
+  --sign-strong: 0 74 55;
+  --sign-ink: 255 255 255;
+  --sign-soft: 208 231 221;
+  --sign-line: 64 133 115;
 
-    --primary: 142 70% 45%;
-    --primary-foreground: 120 10% 98%;
+  --lamp: 255 190 26;
+  --lamp-strong: 255 205 77;
+  --lamp-ink: 19 32 27;
 
-    --secondary: 120 30% 92%;
-    --secondary-foreground: 120 10% 10%;
+  --meter: 12 19 16;
+  --meter-edge: 58 72 66;
+  --meter-ink: 240 245 242;
+  --meter-soft: 176 191 184;
+  --meter-good: 98 214 168;
+  --meter-bad: 255 148 133;
 
-    --muted: 120 20% 92%;
-    --muted-foreground: 120 10% 40%;
+  --earn: 0 105 79;
+  --earn-soft: 225 242 235;
+  --alert: 176 32 21;
+  --alert-strong: 143 24 15;
+  --alert-ink: 255 255 255;
+  --alert-soft: 252 232 229;
 
-    --accent: 142 50% 92%;
-    --accent-foreground: 120 10% 10%;
+  --data-net: 0 121 91;
+  --data-fuel: 199 119 0;
+  --data-fee: 70 103 196;
+}
 
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 98%;
+.dark {
+  --ground: 15 23 20;
+  --panel: 26 37 32;
+  --sunken: 34 47 41;
+  --line: 52 67 60;
+  --edge: 126 145 137;
+  --ink: 236 242 239;
+  --ink-soft: 172 188 181;
+  --focus: 255 190 26;
 
-    --border: 120 20% 88%;
-    --input: 120 20% 88%;
-    --ring: 142 70% 45%;
+  --beam: 5 9 7;
 
-    --radius: 0.75rem;
-  }
+  --meter: 5 9 7;
 
-  .dark {
-    --background: 120 25% 8%;
-    --foreground: 120 10% 98%;
+  --earn: 98 214 168;
+  --earn-soft: 20 56 44;
+  --alert: 255 148 133;
+  --alert-strong: 255 176 164;
+  --alert-ink: 40 8 4;
+  --alert-soft: 66 28 24;
 
-    --card: 120 25% 10%;
-    --card-foreground: 120 10% 98%;
+  --data-net: 47 165 126;
+  --data-fuel: 208 138 30;
+  --data-fee: 117 144 230;
+}
 
-    --popover: 120 25% 10%;
-    --popover-foreground: 120 10% 98%;
-
-    --primary: 142 70% 45%;
-    --primary-foreground: 120 10% 98%;
-
-    --secondary: 120 30% 15%;
-    --secondary-foreground: 120 10% 98%;
-
-    --muted: 120 20% 15%;
-    --muted-foreground: 120 10% 65%;
-
-    --accent: 142 50% 15%;
-    --accent-foreground: 120 10% 98%;
-
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 98%;
-
-    --border: 120 20% 25%;
-    --input: 120 20% 25%;
-    --ring: 142 70% 45%;
-  }
+/* Sobre letrero, viga y taxímetro el foco es ámbar para que contraste. */
+.on-dark {
+  --focus: 255 190 26;
 }
 
 @layer base {
   * {
-    @apply border-border;
+    @apply border-line;
   }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    /* Deja libre la barra inferior y la pantalla fija al mover el foco. */
+    scroll-padding: 12rem 0 7rem;
+  }
+
+  @media (min-width: 1024px) {
+    html {
+      scroll-padding: 2rem 0;
+    }
+  }
+
   body {
-    @apply bg-background text-foreground;
+    @apply bg-ground font-sans text-base text-ink antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid rgb(var(--focus));
+    outline-offset: 2px;
+  }
+
+  input[type="number"] {
+    appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
+  ::selection {
+    background: rgb(var(--lamp));
+    color: rgb(var(--lamp-ink));
+  }
+}
+
+@layer components {
+  /* Línea discontinua de carril. */
+  .lane-line {
+    background: repeating-linear-gradient(
+      90deg,
+      rgb(var(--lamp)) 0 3rem,
+      transparent 3rem 6rem
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -1,48 +1,78 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import {
-  CarTaxiFrontIcon as TaxiIcon,
-  PlusCircleIcon,
-  CalendarIcon,
-  DollarSignIcon,
-  FuelIcon as GasPumpIcon,
-  PercentIcon,
-  Calculator,
-  PencilIcon,
-  CheckCircleIcon,
-  XIcon,
-  Loader2Icon
-} from "lucide-react"
-import Link from "next/link"
+import { CalendarPlus, Route } from "lucide-react"
 
-type Saving = {
-  id: string
-  fecha: string
-  IngresoTotal: number
-  gastoGaso: number
-  gastoComision: number
-  IngresoNeto: number
-  userId: string
+import { formatNumber, formatSoles } from "@/lib/format"
+import { cn } from "@/lib/utils"
+import { AppShell } from "@/components/app-shell"
+import { IncomeLedger, type Saving } from "@/components/jornadas/income-ledger"
+import { MileageLedger, type TaximetroRecord } from "@/components/jornadas/mileage-ledger"
+import { ActionLink } from "@/components/kit/action"
+import { Toast, type ToastMessage } from "@/components/kit/notice"
+import { PageSign } from "@/components/kit/road-sign"
+import { ErrorState, LedgerSkeleton } from "@/components/kit/states"
+
+type View = "ingresos" | "kilometraje"
+
+// Los totales crecen con los meses: la cifra se adapta al ancho y a su largo.
+function figureSize(value: string, hero: boolean) {
+  if (!hero) return "text-[clamp(1.5rem,7.6vw,1.875rem)] sm:text-4xl"
+  return value.length > 12
+    ? "text-[clamp(1.75rem,10vw,2.5rem)] sm:text-5xl"
+    : "text-[clamp(2.25rem,12.3vw,3rem)] sm:text-6xl"
 }
-type TaximetroRecord = {
-  id: string
-  fecha: string
-  kmrecord: number
-  createdAt: string
-  userId: string
+
+function SignFigure({
+  name,
+  value,
+  loading,
+  hero = false,
+}: {
+  name: string
+  value: string
+  loading: boolean
+  hero?: boolean
+}) {
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap justify-between gap-x-4 gap-y-2.5 border-t-2 border-sign-line py-4 first:border-t-0 first:pt-0 last:pb-0",
+        hero ? "flex-col sm:flex-row sm:items-baseline" : "items-baseline [&>dd]:ml-auto"
+      )}
+    >
+      <dt className={cn("font-bold", hero ? "text-xl sm:text-2xl" : "text-lg sm:text-xl")}>{name}</dt>
+      <dd
+        className={cn(
+          "whitespace-nowrap font-extrabold leading-none",
+          figureSize(value, hero)
+        )}
+      >
+        {loading ? (
+          <>
+            <span
+              aria-hidden
+              className={cn(
+                "block animate-pulse rounded-control bg-sign-line",
+                hero ? "h-12 w-52 sm:h-[3.75rem] sm:w-72" : "h-[1.875rem] w-32 sm:h-9 sm:w-40"
+              )}
+            />
+            <span className="sr-only">Cargando</span>
+          </>
+        ) : (
+          value
+        )}
+      </dd>
+    </div>
+  )
 }
 
 export default function HomePage() {
   const [savings, setSavings] = useState<Saving[]>([])
   const [taximetroRecords, setTaximetroRecords] = useState<TaximetroRecord[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [totals, setTotals] = useState({
     kilometers: 0,
     earnings: 0
@@ -51,7 +81,13 @@ export default function HomePage() {
   const [editKm, setEditKm] = useState<string>("")
   const [editError, setEditError] = useState("")
   const [editLoading, setEditLoading] = useState(false)
+  const [view, setView] = useState<View>("ingresos")
+  const [toast, setToast] = useState<ToastMessage | null>(null)
+  const incomeHeading = useRef<HTMLHeadingElement>(null)
+  const mileageHeading = useRef<HTMLHeadingElement>(null)
   const router = useRouter()
+
+  const closeToast = useCallback(() => setToast(null), [])
 
   const handleDeleteTaximetro = async (id: string) => {
     try {
@@ -68,10 +104,15 @@ export default function HomePage() {
           kilometers: totalKm,
           earnings: totalEarnings
         })
+        setToast({ tone: "success", text: "Kilómetros eliminados. Tus totales ya están al día." })
+        mileageHeading.current?.focus()
+        return true
       }
     } catch (error) {
       console.error("Error deleting taximetro record:", error)
     }
+    setToast({ tone: "error", text: "No pudimos eliminar los kilómetros. Intenta de nuevo." })
+    return false
   }
 
   const handleDeleteIngreso = async (id: string) => {
@@ -89,34 +130,47 @@ export default function HomePage() {
           kilometers: totalKm,
           earnings: totalEarnings
         })
+        setToast({ tone: "success", text: "Jornada eliminada. Tus totales ya están al día." })
+        incomeHeading.current?.focus()
+        return true
       }
     } catch (error) {
       console.error("Error deleting record:", error)
     }
+    setToast({ tone: "error", text: "No pudimos eliminar la jornada. Intenta de nuevo." })
+    return false
   }
 
-  useEffect(() => {
-    fetch("/api/home", { credentials: "include" })
-      .then(async (res) => {
-        if (res.status === 401) {
-          router.replace("/login")
-          return
-        }
-        const data = await res.json()
-        setSavings(data.savings || [])
-        setTaximetroRecords(data.taximetroRecords || [])
-        setTotals(data.totals || { kilometers: 0, earnings: 0 });
-        setLoading(false)
-      })
-      .catch(() => {
+  const loadRecords = useCallback(async () => {
+    setLoading(true)
+    setLoadFailed(false)
+    try {
+      const res = await fetch("/api/home", { credentials: "include" })
+      if (res.status === 401) {
         router.replace("/login")
-      })
+        return
+      }
+      if (!res.ok) throw new Error(`/api/home respondió ${res.status}`)
+      const data = await res.json()
+      setSavings(data.savings || [])
+      setTaximetroRecords(data.taximetroRecords || [])
+      setTotals(data.totals || { kilometers: 0, earnings: 0 });
+    } catch (error) {
+      console.error("Error loading records:", error)
+      setLoadFailed(true)
+    }
+    setLoading(false)
   }, [router])
+
+  useEffect(() => {
+    loadRecords()
+  }, [loadRecords])
 
   const handleEditClick = (record: TaximetroRecord) => {
     setEditId(record.id)
     setEditKm(record.kmrecord.toString())
     setEditError("")
+    closeToast()
   }
 
   const handleEditCancel = () => {
@@ -129,7 +183,7 @@ export default function HomePage() {
     setEditError("")
     const kmValue = parseFloat(editKm)
     if (isNaN(kmValue) || kmValue <= 0) {
-      setEditError("Por favor ingresa un valor numérico válido mayor a 0")
+      setEditError("Escribe un número mayor a 0.")
       return
     }
     setEditLoading(true)
@@ -154,274 +208,157 @@ export default function HomePage() {
         })
         setEditId(null)
         setEditKm("")
+        setToast({ tone: "success", text: `Kilómetros actualizados a ${formatNumber(kmValue, 1)} km.` })
       } else {
-        setEditError(data.error || "Error al actualizar. Intenta de nuevo.")
+        setEditError(data.error || "No pudimos guardar el cambio. Intenta de nuevo.")
       }
     } catch {
-      setEditError("Error de red. Intenta de nuevo.")
+      setEditError("No hay conexión. Intenta de nuevo.")
     } finally {
       setEditLoading(false)
     }
   }
 
+  const views: { id: View; label: string; count: number }[] = [
+    { id: "ingresos", label: "Ingresos", count: savings.length },
+    { id: "kilometraje", label: "Kilometraje", count: taximetroRecords.length },
+  ]
+
   return (
-    <div className="container py-6 sm:py-10 max-w-4xl mx-auto px-4 sm:px-6">
-      {/* Header Section */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-        <div className="flex items-center gap-2">
-          <TaxiIcon className="h-8 w-8 text-primary" />
-          <h1 className="text-2xl sm:text-3xl font-bold">TaxiTracker</h1>
-          <Link href="/logout" className="block">
-            <Button variant="outline" className="w-full mt-2">
-              Cierra Sesión
-            </Button>
-          </Link>
+    <AppShell
+      title="Panel"
+      sign={
+        <PageSign title="Tus jornadas" lead="Lo acumulado en todos tus registros." back={false}>
+          <dl className="w-full lg:max-w-[34rem]">
+            <SignFigure
+              hero
+              name="Ingreso neto"
+              value={loadFailed ? "—" : formatSoles(totals.earnings)}
+              loading={loading}
+            />
+            <SignFigure
+              name="Kilómetros"
+              value={loadFailed ? "—" : `${formatNumber(totals.kilometers, 1)} km`}
+              loading={loading}
+            />
+          </dl>
+        </PageSign>
+      }
+    >
+      <div className="grid gap-3 sm:grid-cols-2 lg:flex">
+        <ActionLink href="/ingresos/registrar">
+          <CalendarPlus aria-hidden className="size-5" />
+          Registrar jornada
+        </ActionLink>
+        <ActionLink href="/taximetro" tone="plate">
+          <Route aria-hidden className="size-5" />
+          Registrar kilómetros
+        </ActionLink>
+      </div>
+
+      {loadFailed ? (
+        <div className="mt-6">
+          <ErrorState
+            title="No pudimos cargar tus registros"
+            body="Tus datos siguen guardados. Revisa tu conexión y vuelve a intentarlo."
+            onRetry={loadRecords}
+          />
         </div>
-        <Link href="/ingresos/registrar" className="w-full sm:w-auto">
-          <Button className="gap-2 w-full sm:w-auto">
-            <PlusCircleIcon className="h-4 w-4" />
-            Nuevo Registro
-          </Button>
-        </Link>
-        <Link href="/calculadora" className="w-full sm:w-auto">
-          <Button className="gap-2 w-full sm:w-auto">
-            <Calculator className="h-4 w-4" />
-            Calculadora
-          </Button>
-        </Link>
-        <Link href="/cobro" className="w-full sm:w-auto">
-          <Button className="gap-2 w-full sm:w-auto">
-            <Calculator className="h-4 w-4" />
-            Carrera
-          </Button>
-        </Link>
-        <Link href="/taximetro" className="w-full sm:w-auto">
-          <Button className="gap-2 w-full sm:w-auto">
-            <TaxiIcon className="h-4 w-4" />
-            Taximetro
-          </Button>
-        </Link>
-      </div>
-
-      {/* Summary Card */}
-      <Card className="mb-6">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-xl sm:text-2xl">Resumen</CardTitle>
-          <CardDescription>Tus estadísticas totales</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 gap-4 py-4 sm:py-6">
-            <div className="text-center">
-              <p className="text-muted-foreground mb-2 text-sm sm:text-base">Ingreso Neto</p>
-              <p className="text-2xl sm:text-3xl font-bold text-primary">
-                S/{loading ? "..." : totals.earnings.toFixed(2)}
-              </p>
-            </div>
-            <div className="text-center">
-              <p className="text-muted-foreground mb-2 text-sm sm:text-base">Kilómetros</p>
-              <p className="text-2xl sm:text-3xl font-bold text-primary">
-                {loading ? "..." : totals.kilometers.toFixed(1)} km
-              </p>
-            </div>
+      ) : (
+        <>
+          <div
+            role="group"
+            aria-label="Historial a mostrar"
+            className="mt-6 grid grid-cols-2 rounded-panel bg-ink p-1 lg:hidden"
+          >
+            {views.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={view === item.id}
+                onClick={() => setView(item.id)}
+                className={cn(
+                  "min-h-11 rounded-control px-3 font-bold transition-colors duration-150",
+                  view === item.id ? "bg-panel text-ink" : "text-panel"
+                )}
+              >
+                {item.label}
+                {loading ? null : <span className="ml-1.5 font-normal tabular-nums">{item.count}</span>}
+              </button>
+            ))}
           </div>
-        </CardContent>
-      </Card>
 
-      {/* History Card */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Card de Ingresos */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-xl sm:text-2xl">
-              <DollarSignIcon className="h-5 w-5 text-primary" />
-              Historial de Ingresos
-            </CardTitle>
-            <CardDescription>Registro de tus jornadas de trabajo</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <div className="space-y-3">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="flex justify-between items-center p-3 border rounded-md">
-                    <Skeleton className="h-5 w-24" />
-                    <Skeleton className="h-5 w-20" />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {savings.map((saving) => (
-                  <div
-                    key={saving.id}
-                    className="flex flex-col sm:flex-row sm:justify-between items-start sm:items-center p-3 sm:p-4 border rounded-md hover:bg-accent transition-colors"
-                  >
-                    <div className="flex flex-col mb-2 sm:mb-0">
-                      <span className="font-medium flex items-center gap-2 text-sm sm:text-base">
-                        <CalendarIcon className="h-4 w-4 text-muted-foreground" />
-                        {new Date(saving.fecha).toLocaleDateString("es-ES", {
-                          weekday: "long",
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                        })}
-                      </span>
-                      <div className="flex flex-wrap gap-2 sm:gap-4 mt-2 text-xs sm:text-sm text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <DollarSignIcon className="h-3 w-3" />S/{Number(saving.IngresoTotal).toFixed(2)}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <GasPumpIcon className="h-3 w-3" />S/{Number(saving.gastoGaso).toFixed(2)}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <PercentIcon className="h-3 w-3" />S/{Number(saving.gastoComision).toFixed(2)}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-base sm:text-lg text-primary">
-                        S/{Number(saving.IngresoNeto).toFixed(2)}
-                      </span>
-                      <Link href={`/ingresos/editar/${saving.id}`}>
-                        <Button size="icon" variant="ghost" aria-label="Editar">
-                          <PencilIcon className="h-4 w-4" />
-                        </Button>
-                      </Link>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => handleDeleteIngreso(saving.id)}
-                        aria-label="Eliminar"
-                      >
-                        <XIcon className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-                {savings.length === 0 && (
-                  <div className="text-center py-8 sm:py-10 text-muted-foreground">
-                    <p>No hay ingresos registrados.</p>
-                    <p className="mt-2">Comienza registrando tu primera jornada.</p>
-                  </div>
+          <div className="mt-4 grid items-start gap-6 lg:mt-7 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+            <section
+              aria-labelledby="titulo-ingresos"
+              className={cn(
+                "overflow-hidden rounded-panel border border-line bg-panel lg:block",
+                view !== "ingresos" && "hidden"
+              )}
+            >
+              <div className="flex items-baseline justify-between gap-3 px-5 py-4 sm:px-6">
+                <h2 id="titulo-ingresos" ref={incomeHeading} tabIndex={-1} className="text-xl font-extrabold">
+                  Historial de ingresos
+                </h2>
+                {loading || savings.length === 0 ? null : (
+                  <p className="whitespace-nowrap text-[0.9375rem] text-ink-soft">
+                    {savings.length} {savings.length === 1 ? "registro" : "registros"}
+                  </p>
                 )}
               </div>
-            )}
-          </CardContent>
-          <CardFooter className="flex justify-center border-t pt-4">
-            <p className="text-sm text-muted-foreground">Mostrando {savings.length} registros</p>
-          </CardFooter>
-        </Card>
+              {loading ? (
+                <LedgerSkeleton label="Cargando tus ingresos" />
+              ) : (
+                <IncomeLedger savings={savings} onDelete={handleDeleteIngreso} />
+              )}
+            </section>
 
-        {/* Card de Taxímetro */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-xl sm:text-2xl">
-              <TaxiIcon className="h-5 w-5 text-primary" />
-              Historial de Kilometraje
-            </CardTitle>
-            <CardDescription>Registro de tus recorridos</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <div className="space-y-3">
-                {[1, 2, 3].map((i) => (
-                  <div key={i} className="flex justify-between items-center p-3 border rounded-md">
-                    <Skeleton className="h-5 w-24" />
-                    <Skeleton className="h-5 w-20" />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {taximetroRecords.map((taximetro) => (
-                  <div
-                    key={taximetro.id}
-                    className="flex flex-col sm:flex-row sm:justify-between items-start sm:items-center p-3 sm:p-4 border rounded-md hover:bg-accent transition-colors"
-                  >
-                    <div className="flex flex-col mb-2 sm:mb-0">
-                      <span className="font-medium flex items-center gap-2 text-sm sm:text-base">
-                        <CalendarIcon className="h-4 w-4 text-muted-foreground" />
-                        {new Date(taximetro.fecha).toLocaleDateString("es-ES", {
-                          weekday: "long",
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                        })}
-                      </span>
-                    </div>
-                    {editId === taximetro.id ? (
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
-                        <Label htmlFor="editKm" className="sr-only">Kilómetros</Label>
-                        <Input
-                          id="editKm"
-                          type="number"
-                          min={0}
-                          step={0.1}
-                          value={editKm}
-                          onChange={e => setEditKm(e.target.value)}
-                          className="w-24"
-                          disabled={editLoading}
-                        />
-                        <Button
-                          size="icon"
-                          variant="outline"
-                          onClick={handleEditSave}
-                          disabled={editLoading}
-                          aria-label="Guardar"
-                        >
-                          {editLoading ? <Loader2Icon className="h-4 w-4 animate-spin" /> : <CheckCircleIcon className="h-4 w-4 text-green-600" />}
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={handleEditCancel}
-                          disabled={editLoading}
-                          aria-label="Cancelar"
-                        >
-                          <XIcon className="h-4 w-4 text-destructive" />
-                        </Button>
-                        {editError && (
-                          <span className="text-xs text-destructive ml-2">{editError}</span>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-base sm:text-lg text-primary">
-                          {Number(taximetro.kmrecord).toFixed(1)} km
-                        </span>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => handleEditClick(taximetro)}
-                          aria-label="Editar"
-                        >
-                          <PencilIcon className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => handleDeleteTaximetro(taximetro.id)}
-                          aria-label="Eliminar"
-                        >
-                          <XIcon className="h-4 w-4 text-destructive" />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-                {taximetroRecords.length === 0 && (
-                  <div className="text-center py-8 sm:py-10 text-muted-foreground">
-                    <p>No hay registros de kilometraje.</p>
-                    <p className="mt-2">Registra tu primer recorrido.</p>
-                  </div>
+            <section
+              aria-labelledby="titulo-kilometraje"
+              className={cn(
+                "overflow-hidden rounded-panel border border-line bg-panel lg:block",
+                view !== "kilometraje" && "hidden"
+              )}
+            >
+              <div className="flex items-baseline justify-between gap-3 px-5 py-4 sm:px-6">
+                <h2
+                  id="titulo-kilometraje"
+                  ref={mileageHeading}
+                  tabIndex={-1}
+                  className="text-xl font-extrabold"
+                >
+                  Historial de kilometraje
+                </h2>
+                {loading || taximetroRecords.length === 0 ? null : (
+                  <p className="whitespace-nowrap text-[0.9375rem] text-ink-soft">
+                    {taximetroRecords.length} {taximetroRecords.length === 1 ? "registro" : "registros"}
+                  </p>
                 )}
               </div>
-            )}
-          </CardContent>
-          <CardFooter className="flex justify-center border-t pt-4">
-            <p className="text-sm text-muted-foreground">Mostrando {taximetroRecords.length} registros</p>
-          </CardFooter>
-        </Card>
-      </div>
-    </div>
+              {loading ? (
+                <LedgerSkeleton label="Cargando tus kilómetros" />
+              ) : (
+                <MileageLedger
+                  records={taximetroRecords}
+                  onDelete={handleDeleteTaximetro}
+                  edit={{
+                    id: editId,
+                    km: editKm,
+                    error: editError,
+                    loading: editLoading,
+                    onStart: handleEditClick,
+                    onKmChange: setEditKm,
+                    onSave: handleEditSave,
+                    onCancel: handleEditCancel,
+                  }}
+                />
+              )}
+            </section>
+          </div>
+        </>
+      )}
+
+      <Toast message={toast} onClose={closeToast} />
+    </AppShell>
   )
 }

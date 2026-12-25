@@ -1,22 +1,20 @@
 import { NextResponse } from 'next/server';
 import { PrismaClient } from '@prisma/client';
+import { getSessionUserId } from '@/lib/auth';
+import { isRecordNotFound } from '@/lib/prisma';
 
 const prisma = new PrismaClient();
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { kmrecord } = await request.json();
-    const { id } = await params;
-
-    const cookie = request.headers.get('cookie');
-    const userId = cookie
-      ?.split('; ')
-      .find(row => row.startsWith('userId='))
-      ?.split('=')[1];
+    const userId = await getSessionUserId();
 
     if (!userId) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
+
+    const { kmrecord } = await request.json();
+    const { id } = await params;
 
     const updatedRecord = await prisma.taximetro.update({
       where: { id, userId },
@@ -28,6 +26,13 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       record: updatedRecord
     });
   } catch (error) {
+    if (isRecordNotFound(error)) {
+      return NextResponse.json(
+        { error: 'Registro no encontrado o no tienes permisos para editarlo' },
+        { status: 403 }
+      );
+    }
+
     console.error('[TAXIMETRO_PUT]', error);
     return NextResponse.json(
       { error: 'Error al actualizar registro.' },
@@ -38,17 +43,13 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }){
   try {
-    const { id } = await params;
-
-    const cookie = request.headers.get('cookie');
-    const userId = cookie
-      ?.split('; ')
-      .find(row => row.startsWith('userId='))
-      ?.split('=')[1];
+    const userId = await getSessionUserId();
 
     if (!userId) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
+
+    const { id } = await params;
 
     await prisma.taximetro.delete({
       where: { id, userId }
@@ -56,6 +57,13 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
 
     return NextResponse.json({ message: 'Registro eliminado' });
   } catch (error) {
+    if (isRecordNotFound(error)) {
+      return NextResponse.json(
+        { error: 'Registro no encontrado o no tienes permisos para eliminarlo' },
+        { status: 403 }
+      );
+    }
+
     console.error('[TAXIMETRO_DELETE]', error);
     return NextResponse.json(
       { error: 'Error al eliminar registro.' },

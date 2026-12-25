@@ -1,79 +1,71 @@
 import type { Config } from "tailwindcss";
 
+const token = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
+
 const config: Config = {
   darkMode: ["class"],
-  content: [
-    "./app/**/*.{ts,tsx}",
-    "./components/**/*.{ts,tsx}",
-    "./src/**/*.{ts,tsx}",
-  ],
-  prefix: "",
+  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
   theme: {
-    container: {
-      center: true,
-      padding: "2rem",
-      screens: {
-        "2xl": "1400px",
-      },
-    },
     extend: {
       colors: {
-        border: "hsl(var(--border))",
-        input: "hsl(var(--input))",
-        ring: "hsl(var(--ring))",
-        background: "hsl(var(--background))",
-        foreground: "hsl(var(--foreground))",
-        primary: {
-          DEFAULT: "hsl(var(--primary))",
-          foreground: "hsl(var(--primary-foreground))",
+        ground: token("ground"),
+        panel: token("panel"),
+        sunken: token("sunken"),
+        line: token("line"),
+        edge: token("edge"),
+        focus: token("focus"),
+        ink: { DEFAULT: token("ink"), soft: token("ink-soft") },
+        beam: { DEFAULT: token("beam"), ink: token("beam-ink"), soft: token("beam-soft") },
+        sign: {
+          DEFAULT: token("sign"),
+          strong: token("sign-strong"),
+          ink: token("sign-ink"),
+          soft: token("sign-soft"),
+          line: token("sign-line"),
         },
-        secondary: {
-          DEFAULT: "hsl(var(--secondary))",
-          foreground: "hsl(var(--secondary-foreground))",
+        lamp: { DEFAULT: token("lamp"), strong: token("lamp-strong"), ink: token("lamp-ink") },
+        meter: {
+          DEFAULT: token("meter"),
+          edge: token("meter-edge"),
+          ink: token("meter-ink"),
+          soft: token("meter-soft"),
+          good: token("meter-good"),
+          bad: token("meter-bad"),
         },
-        destructive: {
-          DEFAULT: "hsl(var(--destructive))",
-          foreground: "hsl(var(--destructive-foreground))",
+        earn: { DEFAULT: token("earn"), soft: token("earn-soft") },
+        alert: {
+          DEFAULT: token("alert"),
+          strong: token("alert-strong"),
+          ink: token("alert-ink"),
+          soft: token("alert-soft"),
         },
-        muted: {
-          DEFAULT: "hsl(var(--muted))",
-          foreground: "hsl(var(--muted-foreground))",
-        },
-        accent: {
-          DEFAULT: "hsl(var(--accent))",
-          foreground: "hsl(var(--accent-foreground))",
-        },
-        popover: {
-          DEFAULT: "hsl(var(--popover))",
-          foreground: "hsl(var(--popover-foreground))",
-        },
-        card: {
-          DEFAULT: "hsl(var(--card))",
-          foreground: "hsl(var(--card-foreground))",
-        },
+        data: { net: token("data-net"), fuel: token("data-fuel"), fee: token("data-fee") },
+      },
+      fontFamily: {
+        sans: ["var(--font-overpass)", "system-ui", "sans-serif"],
+        mono: ["var(--font-overpass-mono)", "ui-monospace", "monospace"],
       },
       borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        control: "8px",
+        panel: "12px",
+        sign: "16px",
+      },
+      boxShadow: {
+        // Filete negro interior de las señales de aviso.
+        keyline: "inset 0 0 0 2px rgb(var(--lamp)), inset 0 0 0 4px rgb(var(--lamp-ink))",
       },
       keyframes: {
-        "accordion-down": {
-          from: { height: "0" },
-          to: { height: "var(--radix-accordion-content-height)" },
-        },
-        "accordion-up": {
-          from: { height: "var(--radix-accordion-content-height)" },
-          to: { height: "0" },
+        rise: {
+          from: { opacity: "0", transform: "translateY(6px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
         },
       },
       animation: {
-        "accordion-down": "accordion-down 0.2s ease-out",
-        "accordion-up": "accordion-up 0.2s ease-out",
+        rise: "rise 180ms ease-out",
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [],
 };
 
 export default config;
